@@ -1,0 +1,812 @@
+{
+  "$defs": {
+    "DataUsed": {
+      "properties": {
+        "activities_window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DataUsedWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "daily_window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DataUsedWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lthr_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lthr Source"
+        },
+        "vo2max_latest": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vo2Max Latest"
+        },
+        "weather_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weather Source"
+        }
+      },
+      "title": "DataUsed",
+      "type": "object"
+    },
+    "DataUsedWindow": {
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "count"
+      ],
+      "title": "DataUsedWindow",
+      "type": "object"
+    },
+    "EnvAdjustment": {
+      "properties": {
+        "dewpoint_c_assumed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dewpoint C Assumed"
+        },
+        "hr_cap_bpm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hr Cap Bpm"
+        },
+        "pace_penalty_pct": {
+          "default": 0.0,
+          "title": "Pace Penalty Pct",
+          "type": "number"
+        }
+      },
+      "title": "EnvAdjustment",
+      "type": "object"
+    },
+    "FeasibilityAssessment": {
+      "properties": {
+        "alternative_target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "math_md": {
+          "description": "Show your math: VDOT delta, weekly volume, etc.",
+          "title": "Math Md",
+          "type": "string"
+        },
+        "projected_gain_pct": {
+          "maximum": 50,
+          "minimum": -50,
+          "title": "Projected Gain Pct",
+          "type": "number"
+        },
+        "target": {
+          "$ref": "#/$defs/TargetSpec"
+        },
+        "verdict": {
+          "$ref": "#/$defs/FeasibilityVerdict"
+        }
+      },
+      "required": [
+        "verdict",
+        "target",
+        "projected_gain_pct",
+        "math_md"
+      ],
+      "title": "FeasibilityAssessment",
+      "type": "object"
+    },
+    "FeasibilityVerdict": {
+      "enum": [
+        "realistic",
+        "unrealistic_too_ambitious",
+        "under_ambitious"
+      ],
+      "title": "FeasibilityVerdict",
+      "type": "string"
+    },
+    "HRRange": {
+      "properties": {
+        "hi_bpm": {
+          "title": "Hi Bpm",
+          "type": "number"
+        },
+        "lo_bpm": {
+          "title": "Lo Bpm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lo_bpm",
+        "hi_bpm"
+      ],
+      "title": "HRRange",
+      "type": "object"
+    },
+    "HRZoneBound": {
+      "properties": {
+        "hi_bpm": {
+          "title": "Hi Bpm",
+          "type": "number"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "lo_bpm": {
+          "title": "Lo Bpm",
+          "type": "number"
+        },
+        "zone": {
+          "maximum": 7,
+          "minimum": 1,
+          "title": "Zone",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "zone",
+        "lo_bpm",
+        "hi_bpm",
+        "label"
+      ],
+      "title": "HRZoneBound",
+      "type": "object"
+    },
+    "HRZoneSpec": {
+      "properties": {
+        "bounds": {
+          "items": {
+            "$ref": "#/$defs/HRZoneBound"
+          },
+          "title": "Bounds",
+          "type": "array"
+        },
+        "derivation_md": {
+          "title": "Derivation Md",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/ZoneMethodHR"
+        },
+        "source_values": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Source Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "method",
+        "source_values",
+        "bounds",
+        "derivation_md"
+      ],
+      "title": "HRZoneSpec",
+      "type": "object"
+    },
+    "InvariantSelfCheck": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "passed"
+      ],
+      "title": "InvariantSelfCheck",
+      "type": "object"
+    },
+    "NextReview": {
+      "properties": {
+        "iso": {
+          "format": "date-time",
+          "title": "Iso",
+          "type": "string"
+        },
+        "trigger_hint": {
+          "default": "",
+          "title": "Trigger Hint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "iso"
+      ],
+      "title": "NextReview",
+      "type": "object"
+    },
+    "PaceRange": {
+      "properties": {
+        "hi_pace_s_per_km": {
+          "title": "Hi Pace S Per Km",
+          "type": "number"
+        },
+        "lo_pace_s_per_km": {
+          "title": "Lo Pace S Per Km",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lo_pace_s_per_km",
+        "hi_pace_s_per_km"
+      ],
+      "title": "PaceRange",
+      "type": "object"
+    },
+    "PaceZoneBound": {
+      "properties": {
+        "hi_pace_s_per_km": {
+          "title": "Hi Pace S Per Km",
+          "type": "number"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "lo_pace_s_per_km": {
+          "title": "Lo Pace S Per Km",
+          "type": "number"
+        },
+        "zone": {
+          "title": "Zone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "zone",
+        "lo_pace_s_per_km",
+        "hi_pace_s_per_km",
+        "label"
+      ],
+      "title": "PaceZoneBound",
+      "type": "object"
+    },
+    "PaceZoneSpec": {
+      "properties": {
+        "bounds": {
+          "items": {
+            "$ref": "#/$defs/PaceZoneBound"
+          },
+          "title": "Bounds",
+          "type": "array"
+        },
+        "cs_mps": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cs Mps"
+        },
+        "derivation_md": {
+          "title": "Derivation Md",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/ZoneMethodPace"
+        },
+        "vdot": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vdot"
+        }
+      },
+      "required": [
+        "method",
+        "bounds",
+        "derivation_md"
+      ],
+      "title": "PaceZoneSpec",
+      "type": "object"
+    },
+    "Phase": {
+      "enum": [
+        "base",
+        "build",
+        "peak",
+        "taper"
+      ],
+      "title": "Phase",
+      "type": "string"
+    },
+    "ReadinessFallback": {
+      "properties": {
+        "kind": {
+          "enum": [
+            "scale_down",
+            "swap_easy",
+            "rest"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ReadinessFallback",
+      "type": "object"
+    },
+    "SegmentKind": {
+      "enum": [
+        "warmup",
+        "main",
+        "recovery",
+        "cooldown",
+        "strides"
+      ],
+      "title": "SegmentKind",
+      "type": "string"
+    },
+    "Session": {
+      "properties": {
+        "date_local": {
+          "format": "date",
+          "title": "Date Local",
+          "type": "string"
+        },
+        "day_of_week": {
+          "enum": [
+            "MO",
+            "TU",
+            "WE",
+            "TH",
+            "FR",
+            "SA",
+            "SU"
+          ],
+          "title": "Day Of Week",
+          "type": "string"
+        },
+        "env_adjustment": {
+          "$ref": "#/$defs/EnvAdjustment"
+        },
+        "fallback_if_low_readiness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReadinessFallback"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "intensity_minutes_z3plus": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intensity Minutes Z3Plus"
+        },
+        "notes_md": {
+          "default": "",
+          "title": "Notes Md",
+          "type": "string"
+        },
+        "structured_segments": {
+          "items": {
+            "$ref": "#/$defs/StructuredSegment"
+          },
+          "title": "Structured Segments",
+          "type": "array"
+        },
+        "total_distance_km": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Distance Km"
+        },
+        "total_duration_s_est": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Duration S Est"
+        },
+        "type": {
+          "$ref": "#/$defs/WorkoutType"
+        }
+      },
+      "required": [
+        "date_local",
+        "day_of_week",
+        "type",
+        "structured_segments"
+      ],
+      "title": "Session",
+      "type": "object"
+    },
+    "StructuredSegment": {
+      "properties": {
+        "distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance M"
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration S"
+        },
+        "kind": {
+          "$ref": "#/$defs/SegmentKind"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "repeats": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repeats"
+        },
+        "target_hr_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HRRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target_pace_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaceRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target_rpe": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Rpe"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "StructuredSegment",
+      "type": "object"
+    },
+    "TargetSpec": {
+      "properties": {
+        "distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance M"
+        },
+        "time_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time S"
+        }
+      },
+      "title": "TargetSpec",
+      "type": "object"
+    },
+    "WeeklyBlock": {
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/Phase"
+        },
+        "target_quality_sessions": {
+          "title": "Target Quality Sessions",
+          "type": "integer"
+        },
+        "target_volume_km": {
+          "title": "Target Volume Km",
+          "type": "number"
+        },
+        "theme_md": {
+          "default": "",
+          "title": "Theme Md",
+          "type": "string"
+        },
+        "week_index": {
+          "minimum": 0,
+          "title": "Week Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "week_index",
+        "phase",
+        "target_volume_km",
+        "target_quality_sessions"
+      ],
+      "title": "WeeklyBlock",
+      "type": "object"
+    },
+    "WorkoutType": {
+      "enum": [
+        "easy",
+        "long",
+        "threshold",
+        "tempo",
+        "vo2max",
+        "intervals",
+        "fartlek",
+        "hills",
+        "strides",
+        "race_pace",
+        "recovery",
+        "race",
+        "rest"
+      ],
+      "title": "WorkoutType",
+      "type": "string"
+    },
+    "ZoneMethodHR": {
+      "enum": [
+        "lthr_friel_7",
+        "karvonen_hrr_5",
+        "hrmax_5"
+      ],
+      "title": "ZoneMethodHR",
+      "type": "string"
+    },
+    "ZoneMethodPace": {
+      "enum": [
+        "vdot",
+        "critical_speed",
+        "blended"
+      ],
+      "title": "ZoneMethodPace",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Structured payload returned by every coach invocation.",
+  "properties": {
+    "coach_notes_md": {
+      "title": "Coach Notes Md",
+      "type": "string"
+    },
+    "confidence": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "data_used": {
+      "$ref": "#/$defs/DataUsed"
+    },
+    "feasibility_assessment": {
+      "$ref": "#/$defs/FeasibilityAssessment"
+    },
+    "hr_zones": {
+      "$ref": "#/$defs/HRZoneSpec"
+    },
+    "invariants_self_check": {
+      "items": {
+        "$ref": "#/$defs/InvariantSelfCheck"
+      },
+      "title": "Invariants Self Check",
+      "type": "array"
+    },
+    "next_review_at": {
+      "$ref": "#/$defs/NextReview"
+    },
+    "pace_zones": {
+      "$ref": "#/$defs/PaceZoneSpec"
+    },
+    "rationale_md": {
+      "title": "Rationale Md",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0.0",
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sessions": {
+      "items": {
+        "$ref": "#/$defs/Session"
+      },
+      "title": "Sessions",
+      "type": "array"
+    },
+    "weekly_blocks": {
+      "items": {
+        "$ref": "#/$defs/WeeklyBlock"
+      },
+      "title": "Weekly Blocks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "feasibility_assessment",
+    "hr_zones",
+    "pace_zones",
+    "weekly_blocks",
+    "sessions",
+    "data_used",
+    "invariants_self_check",
+    "rationale_md",
+    "coach_notes_md",
+    "next_review_at",
+    "confidence"
+  ],
+  "title": "CoachResponse",
+  "type": "object"
+}

@@ -1,0 +1,56 @@
+[project]
+name = "ron"
+version = "0.1.0"
+description = "Personal running planner & tracker. Coaching intelligence lives in headless Claude Code; the app is the orchestration around it."
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.5",
+  "sqlalchemy>=2.0.36",
+  "alembic>=1.14",
+  "apscheduler>=3.10",
+  "httpx>=0.27",
+  "orjson>=3.10",
+  "python-dotenv>=1.0",
+  "garth>=0.4.46",
+  "mcp>=1.1",
+  "tzdata>=2024.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "pytest-mock>=3.14",
+  "ruff>=0.7",
+  "freezegun>=1.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/app"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend"]
+markers = [
+  "integration: real-Claude end-to-end test, gated by COACH_MODE=real",
+  "e2e: full end-to-end happy path against FakeCoach",
+]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "W"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/tests/*" = ["N802", "N803"]

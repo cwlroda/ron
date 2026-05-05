@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "garmin": {
+      "command": "npx",
+      "args": ["-y", "@nicolasvegam/garmin-connect-mcp"],
+      "env": {
+        "GARMIN_EMAIL": "${GARMIN_EMAIL}",
+        "GARMIN_PASSWORD": "${GARMIN_PASSWORD}"
+      }
+    },
+    "rondb": {
+      "command": "python",
+      "args": ["-m", "app.db_mcp.server"],
+      "env": {
+        "RON_DB_PATH": "${RON_DB_PATH}"
+      }
+    }
+  }
+}

@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Secrets / local state
+.env
+.env.local
+.env.*.local
+
+# Local DB + per-run scratch
+data/*.db
+data/*.db-journal
+data/*.db-shm
+data/*.db-wal
+runs/
+
+# Garmin token cache (created by garth + the MCP)
+.garmin-tokens/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# uv
+.python-version
