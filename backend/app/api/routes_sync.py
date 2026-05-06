@@ -12,7 +12,7 @@ from sqlalchemy import select
 from ..config import REPO_ROOT, settings
 from ..db.models import GarminActivity, GarminDaily
 from ..db.session import session_scope
-from ..garmin.client import FixtureGarminClient, GarthClient, synthetic_six_months
+from ..garmin.client import FixtureGarminClient, GarminConnectClient, synthetic_six_months
 from ..garmin.sync import SyncStats, sync as run_sync
 
 router = APIRouter()
@@ -40,7 +40,7 @@ def _build_client():
                 json.dumps(synthetic_six_months(date.today()), default=str)
             )
         return FixtureGarminClient(fixture_path)
-    return GarthClient(cfg.garmin_email, cfg.garmin_password, cfg.garmin_token_dir)
+    return GarminConnectClient(cfg.garmin_email, cfg.garmin_password, cfg.garmin_token_dir)
 
 
 @router.post("/sync", response_model=SyncResult)

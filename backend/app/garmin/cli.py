@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from ..config import REPO_ROOT, settings
-from .client import FixtureGarminClient, GarthClient, synthetic_six_months
+from .client import FixtureGarminClient, GarminConnectClient, synthetic_six_months
 from .sync import sync
 
 
@@ -22,7 +22,7 @@ def _build_client():
             fixture_path.parent.mkdir(parents=True, exist_ok=True)
             fixture_path.write_text(json.dumps(synthetic_six_months(date.today()), default=str))
         return FixtureGarminClient(fixture_path)
-    return GarthClient(cfg.garmin_email, cfg.garmin_password, cfg.garmin_token_dir)
+    return GarminConnectClient(cfg.garmin_email, cfg.garmin_password, cfg.garmin_token_dir)
 
 
 def main() -> int:

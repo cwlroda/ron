@@ -28,7 +28,8 @@ data/*.db-shm
 data/*.db-wal
 runs/
 
-# Garmin token cache (created by garth + the MCP)
+# Garmin token cache (created by garminconnect + the MCP, if cached locally)
+.garminconnect/
 .garmin-tokens/
 
 # IDE

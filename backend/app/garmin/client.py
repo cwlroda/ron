@@ -1,12 +1,20 @@
 """Garmin Connect client wrapper.
 
 Defines a Protocol so the sync layer is unit-testable against fixture data
-without hitting Garmin. The real implementation uses ``garth``; the fixture
-implementation reads pre-recorded JSON.
+without hitting Garmin. The real implementation uses ``cyberjunky/python-garminconnect``
+(``garminconnect`` on PyPI), which itself uses ``curl_cffi`` to bypass
+Garmin's Cloudflare TLS-fingerprint check.
 
-We deliberately do NOT use the Nicolasvegam MCP for parent-side bulk sync — see
-ARCHITECTURE.md §5 for the rationale (no caching, no rate-limiting, MFA isn't
-headless).
+Why not ``garth``? It was deprecated in March 2026 after Garmin tightened
+their auth flow (TLS fingerprinting blocks the mobile User-Agent that garth
+relied on). See https://github.com/matin/garth/discussions/222.
+``garminconnect`` replaced its own garth dependency with a native auth engine
+that handles MFA, OAuth refresh, and the TLS impersonation transparently.
+
+Why still not the Nicolasvegam Garmin MCP for parent-side bulk sync? See
+ARCHITECTURE.md §5 — no internal caching, no headless MFA, every read costs
+subscription quota in the subprocess. The MCP is reserved for live overnight
+reads from inside the coach subprocess.
 """
 
 from __future__ import annotations
@@ -30,105 +38,116 @@ class GarminClient(Protocol):
 
 
 # ---------------------------------------------------------------------------
-# Real (garth) client
+# Real (garminconnect / cyberjunky) client
 # ---------------------------------------------------------------------------
 
 
-class GarthClient:
-    """Thin wrapper over the ``garth`` library."""
+class GarminConnectClient:
+    """Thin wrapper over the ``garminconnect`` library (Cloudflare-safe via curl_cffi).
+
+    First-time login is interactive (prompts for MFA on stdin). Subsequent calls
+    reuse the OAuth tokens cached at ``token_dir`` (default ``~/.garminconnect/``).
+    The DI access token auto-refreshes ~every 18h using the OAuth refresh token,
+    which itself rotates on each use and stays valid for ~30d as long as the app
+    runs at least once per month.
+    """
 
     def __init__(self, email: str, password: str, token_dir: str = "") -> None:
         self.email = email
         self.password = password
-        self.token_dir = token_dir or str(Path.home() / ".garth")
+        self.token_dir = token_dir or str(Path.home() / ".garminconnect")
+        self._api: Any | None = None  # type: garminconnect.Garmin
+
+    def _client(self):
+        from garminconnect import Garmin  # local import keeps fixture-only paths free of dep
+
+        if self._api is None:
+            self._api = Garmin(
+                self.email,
+                self.password,
+                prompt_mfa=lambda: input("Garmin MFA code: "),
+            )
+        return self._api
 
     def login_or_resume(self) -> None:
-        import garth  # local import — we want fixture clients to work without garth installed
-
-        token_dir = Path(self.token_dir)
-        try:
-            garth.resume(str(token_dir))
-            # Validate by fetching the username
-            _ = garth.client.username
-            return
-        except Exception:
-            pass
-
-        # Fresh login — will prompt for MFA via input() if Garmin requires it.
-        # That's why we ship scripts/bootstrap_garmin_mfa.sh: run this once
-        # interactively, then it's headless.
-        garth.login(self.email, self.password)
-        token_dir.mkdir(parents=True, exist_ok=True)
-        garth.save(str(token_dir))
+        api = self._client()
+        Path(self.token_dir).mkdir(parents=True, exist_ok=True)
+        # ``login(tokenstore=...)`` resumes from cached tokens if present;
+        # otherwise it does a fresh login (calling ``prompt_mfa`` if Garmin
+        # requires it) and persists the tokens to ``token_dir``.
+        api.login(self.token_dir)
 
     def iter_activities(self, after: datetime) -> Iterator[dict[str, Any]]:
-        import garth
+        api = self._client()
+        end = datetime.now(after.tzinfo) if after.tzinfo else datetime.utcnow()
+        # garminconnect expects ISO date strings.
+        start_iso = after.date().isoformat()
+        end_iso = end.date().isoformat()
+        # We pull running-only here; the parent sync layer normalizes activity
+        # type but we cut down server cost by filtering at source.
+        rows = api.get_activities_by_date(start_iso, end_iso, activitytype="running")
+        for activity in rows:
+            start_str = activity.get("startTimeGMT") or activity.get("startTimeLocal")
+            if not start_str:
+                continue
+            from datetime import timezone as _tz
 
-        # Page through Garmin's activity-search endpoint. Newest first; stop
-        # once we cross the cursor.
-        start = 0
-        page = 100
-        while True:
-            params = {
-                "start": start,
-                "limit": page,
-                "startDate": after.date().isoformat(),
-            }
-            batch = garth.connectapi(
-                "/activitylist-service/activities/search/activities", params=params
-            )
-            if not batch:
-                return
-            for activity in batch:
-                start_time_str = activity.get("startTimeGMT") or activity.get("startTimeLocal")
-                if not start_time_str:
-                    continue
-                start_time = datetime.fromisoformat(start_time_str.replace("Z", "+00:00"))
-                if start_time.tzinfo is None:
-                    start_time = start_time.replace(tzinfo=datetime.utcnow().astimezone().tzinfo)
-                if start_time <= after:
-                    return
-                yield activity
-            start += page
-            if len(batch) < page:
-                return
+            text = str(start_str).replace("Z", "+00:00")
+            try:
+                start_time = datetime.fromisoformat(text)
+            except ValueError:
+                continue
+            if start_time.tzinfo is None:
+                start_time = start_time.replace(tzinfo=_tz.utc)
+            after_aware = after if after.tzinfo else after.replace(tzinfo=_tz.utc)
+            if start_time <= after_aware:
+                continue
+            yield activity
 
     def get_daily_health_snapshot(self, day: Date) -> dict[str, Any]:
-        import garth
+        """Aggregate the daily wellness signals our coach actually uses.
 
+        ``garminconnect`` exposes one method per metric, so we fan out and
+        merge — failures on any individual sub-call are captured in the
+        returned dict so downstream code can decide whether to backfill.
+        """
+        api = self._client()
         d = day.isoformat()
-        # Pull each metric. Failures on individual sub-calls are logged and
-        # the field is left null — Garmin sometimes lacks a sleep score etc.
         snap: dict[str, Any] = {"date": d}
-        for key, path in [
-            ("rhr", f"/wellness-service/wellness/dailyHeartRate/{garth.client.username}"),
-            ("hrv", f"/hrv-service/hrv/{d}"),
-            ("sleep", f"/wellness-service/wellness/dailySleepData/{garth.client.username}"),
-            ("body_battery", f"/wellness-service/wellness/dailyStress/{d}"),
-            ("stress", f"/wellness-service/wellness/dailyStress/{d}"),
+        for key, fn, args in [
+            ("rhr", api.get_heart_rates, (d,)),
+            ("hrv", api.get_hrv_data, (d,)),
+            ("sleep", api.get_sleep_data, (d,)),
+            ("stress", api.get_all_day_stress, (d,)),
+            ("body_battery", api.get_body_battery, (d, d)),
+            ("training_readiness", api.get_training_readiness, (d,)),
         ]:
             try:
-                snap[key] = garth.connectapi(path, params={"date": d})
+                snap[key] = fn(*args)
             except Exception as exc:
                 snap[key] = {"error": str(exc)}
         return snap
 
     def get_user_metrics(self) -> dict[str, Any]:
-        import garth
-
+        api = self._client()
+        today_iso = Date.today().isoformat()
         out: dict[str, Any] = {}
         try:
-            out["vo2max"] = garth.connectapi(
-                "/userstats-service/wellness/daily/" + str(garth.client.profile["userProfilePk"])
-            )
+            out["vo2max"] = api.get_max_metrics(today_iso)
         except Exception as exc:
             out["vo2max_error"] = str(exc)
         try:
-            out["thresholds"] = garth.connectapi(
-                "/biometric-service/biometric/latestRunningLactateThreshold"
-            )
+            out["thresholds"] = api.get_lactate_threshold(latest=True)
         except Exception as exc:
             out["thresholds_error"] = str(exc)
+        try:
+            out["training_status"] = api.get_training_status(today_iso)
+        except Exception as exc:
+            out["training_status_error"] = str(exc)
+        try:
+            out["race_predictions"] = api.get_race_predictions()
+        except Exception as exc:
+            out["race_predictions_error"] = str(exc)
         return out
 
 
@@ -150,7 +169,6 @@ class FixtureGarminClient:
         return self._data
 
     def login_or_resume(self) -> None:
-        # Validate the file exists and is well-formed
         self._load()
 
     def iter_activities(self, after: datetime) -> Iterator[dict[str, Any]]:

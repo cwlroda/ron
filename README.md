@@ -85,9 +85,11 @@ If you close the laptop and miss runs, a `systemd --user` timer alternative is d
 
 ## Garmin MFA notes
 
-`scripts/bootstrap_garmin_mfa.sh` runs `garth` interactively once, caches OAuth tokens, and from then on the app authenticates non-interactively. If your Garmin password changes or the token expires, re-run the bootstrap.
+`scripts/bootstrap_garmin_mfa.sh` runs `garminconnect` (cyberjunky's library, with `curl_cffi` for Cloudflare TLS-fingerprint bypass) interactively once, caches OAuth tokens to `~/.garminconnect/`, and from then on the app authenticates non-interactively. The DI access token auto-refreshes ~every 18h using the rotating refresh token (~30d validity), so you only need to re-bootstrap if you change your Garmin password or skip syncs for over a month.
 
-If `garth` ever breaks for you, Plan B is `nrvim/garmin-givemydata` (bulk-syncs Garmin → local SQLite + 45 MCP tools over the DB). The app's `garmin/client.py` is the one place to swap out.
+We migrated off `garth` after [its deprecation announcement (Mar 2026)](https://github.com/matin/garth/discussions/222) — Garmin's Cloudflare TLS fingerprinting blocks the mobile User-Agent that garth relied on. `garminconnect` impersonates a real browser TLS fingerprint via `curl_cffi`.
+
+If `garminconnect` ever breaks similarly, Plan B is `nrvim/garmin-givemydata` (bulk-syncs Garmin → local SQLite + 45 MCP tools over the DB). The app's `garmin/client.py` is the one place to swap out — the `GarminClient` Protocol keeps everything else stable.
 
 ## Development
 
@@ -113,7 +115,7 @@ ron/
 │   │   ├── main.py, config.py
 │   │   ├── db/{models,session,migrations}/
 │   │   ├── schemas/         # Pydantic — single source of truth for plan shape
-│   │   ├── garmin/          # garth wrapper, sync, cache
+│   │   ├── garmin/          # garminconnect wrapper, sync, cache
 │   │   ├── science/         # vdot, zones, critical_speed, heat, load, invariants
 │   │   ├── coach/           # persona, prompts, runner, triggers, fake
 │   │   ├── db_mcp/          # tiny read-only stdio MCP for the subprocess

@@ -16,7 +16,7 @@ This document is the single source of truth for stack choices, schema, subproces
 | Migrations | Alembic | Industry default; autogenerate from SQLAlchemy models. |
 | Scheduler | APScheduler in-process (cron triggers, `Asia/Singapore`) | Self-contained for a single-user app. README documents `systemd --user` timer alternative for users who close the laptop. |
 | Test framework | pytest + freezegun + pytest-asyncio | Readable, frozen-clock support for the auto-pause + scheduler tests. |
-| Garmin sync | `garth` (Python lib) — parent-side bulk + cursor-delta | Headless MFA story is more reliable than the Nicolasvegam MCP; no rate-limiting/caching baggage to fight. See §5. |
+| Garmin sync | `garminconnect` (cyberjunky's Python lib, with `curl_cffi` for Cloudflare bypass) — parent-side bulk + cursor-delta | Native MFA prompt + OAuth refresh, ships TLS-impersonation out of the box. We migrated off `garth` after [its deprecation announcement](https://github.com/matin/garth/discussions/222) (Mar 2026, broken by Garmin's TLS fingerprinting). See §5. |
 | HTTP client | httpx (async) | Open-Meteo + any future REST. |
 | JSON parser | orjson | Stream-json is hot; Pydantic v2 talks orjson natively. |
 | Tooling | uv (Python), pnpm (Node), ruff (lint+format), justfile (entry points) | Modern, fast, lockfile-deterministic. |
@@ -50,7 +50,7 @@ This document is the single source of truth for stack choices, schema, subproces
                   ┌──────────────────┘                     └──────────────────┐
                   ▼                                                            ▼
    ┌─────────────────────────────┐                              ┌──────────────────────────┐
-   │  garmin/sync.py (garth)     │                              │  coach/runner.py         │
+   │  garmin/sync.py (gconnect)  │                              │  coach/runner.py         │
    │  ──────                     │                              │  ──────                  │
    │  cursor-driven, idempotent  │                              │  spawn `claude -p`       │
    │  bulk + delta into SQLite   │                              │  → reads result.json     │
@@ -127,14 +127,16 @@ Notes:
 
 ## 5. Garmin sync strategy (deviation from spec)
 
-The spec says "Use https://github.com/Nicolasvegam/garmin-connect-mcp." We do — but only for the narrow live-reads inside the subprocess. **Bulk historical sync runs parent-side via the Python `garth` library.** Reasons:
+The spec says "Use https://github.com/Nicolasvegam/garmin-connect-mcp." We do — but only for the narrow live-reads inside the subprocess. **Bulk historical sync runs parent-side via the Python `garminconnect` library** (`cyberjunky/python-garminconnect`, with `curl_cffi` for Cloudflare TLS-fingerprint bypass). Reasons:
 
 1. Nicolasvegam MCP has no internal caching or rate-limiting; bulk-fetching 6 months of data through it would be slow and rate-limit-prone.
-2. Its MFA flow is interactive-only via a `readline` prompt with no env-var fallback (see Issue #11). `garth` handles MFA via a Python `input()` prompt one time and caches OAuth tokens reliably.
+2. Its MFA flow is interactive-only via a `readline` prompt with no env-var fallback (see Issue #11). `garminconnect` accepts a `prompt_mfa` callable, caches OAuth tokens to `~/.garminconnect/`, and auto-refreshes the DI token (~18h) using the rotating refresh token (~30d).
 3. Each subprocess turn costs subscription quota; pushing all reads through MCP would inflate `num_turns` 5–10×.
 4. Coach data freshness is preserved for the reads where it matters: today's overnight HRV / sleep / readiness goes through the live MCP.
 
-Plan B if Nicolasvegam MCP becomes unreliable: `nrvim/garmin-givemydata` (bulk-syncs Garmin → local SQLite + 45 MCP tools over the DB). Documented in README.
+**Why `garminconnect`, not `garth`?** `garth` was deprecated in March 2026 ([discussion #222](https://github.com/matin/garth/discussions/222)) after Garmin added Cloudflare TLS fingerprinting that blocks the mobile User-Agent garth relied on. The User-Agent override workaround is unstable (Apr 2026 reports of it failing again as Garmin tightens). `garminconnect` swapped its own garth dependency for a native auth engine that uses `curl_cffi` to impersonate browser TLS fingerprints (Safari/Chrome/Edge), so it survives the fingerprint check.
+
+Plan B if `garminconnect` ever breaks similarly: `nrvim/garmin-givemydata` (bulk-syncs Garmin → local SQLite + 45 MCP tools over the DB). Documented in README. The `GarminClient` Protocol in `backend/app/garmin/client.py` is the swap-out point — only that file changes.
 
 ## 6. Database
 
@@ -201,7 +203,8 @@ See README §Directory layout for the canonical tree.
 
 ## 12. Open items / known risks
 
-- Nicolasvegam MFA prompt sometimes never fires (Issue #11). We sidestep this by doing bulk sync via `garth` and only using the MCP for live overnight reads (which run after a token cache exists).
+- Nicolasvegam MFA prompt sometimes never fires (Issue #11). We sidestep this by doing bulk sync via `garminconnect` and only using the MCP for live overnight reads (which run after a token cache exists).
+- Garmin keeps tightening Cloudflare detection. The first line of defence is `curl_cffi`'s TLS impersonation inside `garminconnect`; if that ever stops working, the next options in order of effort are: (1) `nrvim/garmin-givemydata` Plan B sync; (2) Playwright-based browser auth that captures OAuth tokens once and feeds them to `garminconnect` (pattern documented in garth discussion #222 by @salanfe); (3) drop the parent-side library entirely and route all sync through the headless coach subprocess via the Garmin MCP, paying the turn-count premium.
 - `claude -p --output-format stream-json` final `result` event behavior is current-as-of-research but undocumented — see §10 fallback.
 - Open-Meteo is rate-limited on the free tier; 6h cache should keep us well within bounds for a single user.
 - Plan-regen thrashing: server-side invariant validator hard-rejects regenerations that violate "build week ≤ 1.10× prior" vs the currently-active plan.
